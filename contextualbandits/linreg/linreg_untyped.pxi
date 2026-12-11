@@ -480,7 +480,7 @@ def update_matrices_noinv(
             else:
                 Xsum = np.array(Xcsr
                                 .multiply(w.reshape((-1,1)))
-                                .sum(axis=1))\
+                                .sum(axis=0))\
                                 .reshape(-1)
             XtX[n,n] += <real_t> (w.sum())
         if overwrite:
@@ -500,8 +500,8 @@ def update_matrices_noinv(
         else:
             update_XtY(
                 XtY,
-                Xw if Xcsr is None else X, y, np.empty(0, dtype=C_real_t),
-                Xcsr = Xw_sp if Xcsr is not None else None,
+                X, y, w,
+                Xcsr = Xcsr,
                 add_bias=add_bias,
                 overwrite=overwrite
             )
@@ -555,9 +555,10 @@ def update_matrices_inv(
                 coef = tdot(&n, ptr_x_vec, &one, prt_X + i*n, &one)
                 if add_bias:
                     coef += ptr_x_vec[n]
-                coef = -1. / (1. + coef)
                 if ptr_w != NULL:
-                    coef *= ptr_w[i]
+                    coef = -ptr_w[i] / (1. + ptr_w[i] * coef)
+                else:
+                    coef = -1. / (1. + coef)
 
                 cblas_tsyr(CblasRowMajor, CblasUpper,
                            n_plusb, coef, ptr_x_vec, 1,
@@ -579,15 +580,13 @@ def update_matrices_inv(
                                      ptr_csr_data, ptr_csr_indptr, ptr_csr_indices)
                 if add_bias:
                     coef += ptr_x_vec[n]
-                coef = -1. / (1. + coef)
                 if ptr_w != NULL:
-                    coef *= ptr_w[i]
+                    coef = -ptr_w[i] / (1. + ptr_w[i] * coef)
+                else:
+                    coef = -1. / (1. + coef)
                 cblas_tsyr(CblasRowMajor, CblasUpper,
                            n_plusb, coef, ptr_x_vec, 1,
                            ptr_XtX_inv, n_plusb)
-
-    if ptr_w != NULL:
-        y = y * w
 
     if XtY.shape[0]:
         update_XtY(
