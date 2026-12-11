@@ -357,7 +357,7 @@ class LinearRegression(BaseEstimator):
                 raise ValueError("'X' and 'y' must have the same number of rows.")
 
         if sample_weight is not None:
-            if X.shape[0] != w.shape[0]:
+            if (X.shape[0] if Xcsr is None else Xcsr.shape[0]) != w.shape[0]:
                 raise ValueError("'sample_weight' must have the same number of rows as 'X' and 'y'.")
 
         if y.dtype != self._dtype:
