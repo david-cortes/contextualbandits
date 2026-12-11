@@ -249,7 +249,7 @@ class LinearRegression(BaseEstimator):
                                                     if (self.method == "chol")
                                                     else self._invXtX,
                                                   self.precompute_ts_multiplier,
-                                                  self.method != "chol", False)
+                                                  self.method == "chol", False)
                 if self.n_presampled is not None:
                     self._presample()
                 self._precompute_ts = value
@@ -409,7 +409,7 @@ class LinearRegression(BaseEstimator):
                 self._EigMultiplier, self._EigValsUsed, self._EigValsOrig = \
                     cy_funs.get_mvnorm_multiplier(self._XtX,
                                                   self.precompute_ts_multiplier,
-                                                  False, self.method != "chol")
+                                                  True, self.method != "chol")
                 if self.n_presampled is not None:
                     self._presample()
         else:
@@ -423,7 +423,7 @@ class LinearRegression(BaseEstimator):
                 self._EigMultiplier, self._EigValsUsed, self._EigValsOrig = \
                     cy_funs.get_mvnorm_multiplier(self._invXtX,
                                                   self.precompute_ts_multiplier,
-                                                  True, False)
+                                                  False, False)
                 if self.n_presampled is not None:
                     self._presample()
 
@@ -474,7 +474,7 @@ class LinearRegression(BaseEstimator):
                 self._EigMultiplier, self._EigValsUsed, self._EigValsOrig = \
                     cy_funs.get_mvnorm_multiplier(self._XtX,
                                                   self.precompute_ts_multiplier,
-                                                  False, False)
+                                                  True, False)
                 if self.n_presampled is not None:
                     self._presample()
         else:
@@ -492,7 +492,7 @@ class LinearRegression(BaseEstimator):
                 self._EigMultiplier, self._EigValsUsed, self._EigValsOrig = \
                     cy_funs.get_mvnorm_multiplier(self._invXtX,
                                                   self.precompute_ts_multiplier,
-                                                  True, False)
+                                                  False, False)
                 if self.n_presampled is not None:
                     self._presample()
         return self
@@ -650,31 +650,26 @@ class LinearRegression(BaseEstimator):
         random_state = np.random if random_state is None else random_state
 
         if not self._precompute_ts:
-            tol = 1e-15
-
+            ### The coefficients are sampled from N(coef, v_sq * inv(XtX)),
+            ### where 'XtX' already includes the regularization. Note that
+            ### '_XtX' is the precision matrix and '_invXtX' the covariance.
             if self.method != "chol":
-                if np.linalg.det(self._invXtX) >= tol:
-                    inv_cov = self._invXtX
-                else:
-                    inv_cov = self._invXtX.copy()
-                    n = inv_cov.shape[1]
-                    for i in range(10):
-                        inv_cov[np.arange(n), np.arange(n)] += 1e-1
-                        if np.linalg.det(inv_cov) >= tol:
-                            break
-                    np.nan_to_num(inv_cov, copy=False)
+                ts_multiplier = cy_funs.get_mvnorm_multiplier(self._invXtX, v_sq,
+                                                              False, False)[0]
             else:
+                tol = 1e-15
                 if np.linalg.det(self._XtX) >= tol:
-                    cov = self._XtX
+                    prec = self._XtX
                 else:
-                    cov = self._XtX.copy()
-                    n = cov.shape[1]
+                    prec = self._XtX.copy()
+                    n = prec.shape[1]
                     for i in range(10):
-                        cov[np.arange(n), np.arange(n)] += 1e-1
-                        if np.linalg.det(cov) >= tol:
+                        prec[np.arange(n), np.arange(n)] += 1e-1
+                        if np.linalg.det(prec) >= tol:
                             break
-                    np.nan_to_num(cov, copy=False)
-
+                    np.nan_to_num(prec, copy=False)
+                ts_multiplier = cy_funs.get_mvnorm_multiplier(prec, v_sq,
+                                                              True, False)[0]
 
 
         if (self.n_presampled is not None) and (np.abs(v_sq - self.precompute_ts_multiplier) <= 1e-3):
@@ -703,16 +698,11 @@ class LinearRegression(BaseEstimator):
                                                                X.shape[0],
                                                                random_state,
                                                                False)
-            elif self.method == "chol":
-                coef = random_state.multivariate_normal(mean=self.coef_,
-                                                        cov=v_sq * cov,
-                                                        size=X.shape[0],
-                                                        method="cholesky")
             else:
-                coef = cy_funs.mvnorm_from_invcov(self.coef_,
-                                                  (1./v_sq) * inv_cov,
-                                                  size=X.shape[0],
-                                                  rng=random_state)
+                coef = cy_funs.mvnorm_from_Eig(self.coef_,
+                                               ts_multiplier,
+                                               X.shape[0],
+                                               random_state)
             if not issparse(X):
                 pred = np.einsum("ij,ij->i", X, coef[:, :X.shape[1]])
             else:
@@ -735,15 +725,11 @@ class LinearRegression(BaseEstimator):
                                                                1,
                                                                random_state,
                                                                False)
-            elif self.method == "chol":
-                coef = random_state.multivariate_normal(mean=self.coef_,
-                                                        cov=v_sq * cov,
-                                                        method="cholesky")
             else:
-                coef = cy_funs.mvnorm_from_invcov(self.coef_,
-                                                  (1./v_sq) * inv_cov,
-                                                  size=1,
-                                                  rng=random_state)
+                coef = cy_funs.mvnorm_from_Eig(self.coef_,
+                                               ts_multiplier,
+                                               1,
+                                               random_state)
             coef = coef.reshape(-1)
             pred = X.dot(coef[:X.shape[1]])
             if self.fit_intercept:

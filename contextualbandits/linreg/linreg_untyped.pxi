@@ -815,7 +815,7 @@ def mvnorm_from_Eig(
     if isinstance(rng, np.random.Generator):
         X = rng.standard_normal(size=(n, m), dtype=C_real_t)
     else:
-        X = rng.normal(size=(n, m), dtype=C_real_t).astype(C_real_t)
+        X = rng.normal(size=(n, m)).astype(C_real_t)
     return mu + X.dot(EigMultiplier)
 
 
