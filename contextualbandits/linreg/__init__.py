@@ -706,7 +706,7 @@ class LinearRegression(BaseEstimator):
             if not issparse(X):
                 pred = np.einsum("ij,ij->i", X, coef[:, :X.shape[1]])
             else:
-                pred = X.multiply(coef[:, :X.shape[1]]).sum(axis=1)
+                pred = np.asarray(X.multiply(coef[:, :X.shape[1]]).sum(axis=1)).reshape(-1)
             if self.fit_intercept:
                 pred[:] += coef[:, -1]
         else:
