@@ -1,8 +1,7 @@
 # Tests for ``LinearRegression`` with ``sample_weight``: the fitted coefficients
 # should match the closed-form weighted ridge solution
 #   inv(X'WX + lambda*I) X'Wy
-# (with the intercept as an extra unregularized column, as the library does when
-# fitting from the X'X matrix), and integer weights should be equivalent to
+# (with the intercept as an extra unregularized column), and integer weights should be equivalent to
 # repeating each row that many times.
 import numpy as np
 import pytest
@@ -24,12 +23,12 @@ def _make_data(seed=123):
     return X, y, w
 
 
-def _weighted_ridge(X, y, w, fit_intercept, regularize_intercept=False):
+def _weighted_ridge(X, y, w, fit_intercept):
     if fit_intercept:
         X = np.c_[X, np.ones(X.shape[0])]
     A = X.T @ (X * w.reshape((-1, 1)))
     reg = np.full(X.shape[1], LAMBDA)
-    if fit_intercept and not regularize_intercept:
+    if fit_intercept:
         reg[-1] = 0.0
     A[np.arange(X.shape[1]), np.arange(X.shape[1])] += reg
     return np.linalg.solve(A, X.T @ (w * y))
@@ -77,12 +76,13 @@ def test_integer_weights_match_repeated_rows(method, fit_intercept, use_sparse, 
 
 def test_weighted_sm_fewer_rows_than_columns():
     ### With fewer rows than columns and dense inputs, method="sm" builds the
-    ### inverse directly from lambda*I, which also regularizes the intercept.
+    ### inverse through Sherman-Morrison updates, and should still leave the
+    ### intercept unregularized.
     rng = np.random.default_rng(2)
     X = rng.normal(size=(3, 6))
     y = rng.normal(size=3) + 5.0
     w = rng.uniform(0.1, 3.0, size=3)
-    expected = _weighted_ridge(X, y, w, True, regularize_intercept=True)
+    expected = _weighted_ridge(X, y, w, True)
     coef = LinearRegression(lambda_=LAMBDA, method="sm", use_float=False)\
         .fit(X, y, sample_weight=w).coef_
     np.testing.assert_allclose(coef, expected, rtol=1e-8, atol=1e-10)

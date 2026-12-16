@@ -2914,8 +2914,7 @@ class LinUCB(_BasePolicyWithExploit):
             new observation comes using the Sherman-Morrison formula, thus
             never explicitly solving the linear system, nor needing to calculate
             a matrix inverse. This is likely to be faster when fitting the model
-            to small batches of observations. Be aware that with this method, it
-            will add regularization to the intercept if passing 'fit_intercept=True'.
+            to small batches of observations.
     ucb_from_empty : bool
         Whether to make upper confidence bounds on arms with no observations according
         to the formula, as suggested in the references (ties are broken at random for
@@ -3120,8 +3119,7 @@ class LinTS(LinUCB):
             new observation comes using the Sherman-Morrison formula, thus
             never explicitly solving the linear system, nor needing to calculate
             a matrix inverse. This is likely to be faster when fitting the model
-            to small batches of observations. Be aware that with this method, it
-            will add regularization to the intercept if passing 'fit_intercept=True'.
+            to small batches of observations.
 
         Note that, even when using "sm" here, if sampling from the coefficients, it
         will need after each update to calculate eigen values of the covariance or
