@@ -331,10 +331,37 @@ def fit_model_inv(
     cdef real_t *ptr_XtY = &XtY[0]
     cdef real_t *ptr_invXtX = &invXtX[0,0]
 
+    ### At this point, 'invXtX' is inv(X'X + lam*I), with the intercept also
+    ### regularized. The X'X-based paths use inv(X'X + lam*D) instead, with
+    ### D = diag(1,...,1,0), which differs by a rank-one term:
+    ###   X'X + lam*D = (X'X + lam*I) - lam * e*e',   e = (0,...,0,1)
+    ### Hence one Sherman-Morrison downdate with x = invXtX[:,n] removes the
+    ### intercept regularization exactly:
+    ###   inv(X'X + lam*D) = invXtX + (lam / (1 - lam*x[n])) * x*x'
+    ### The denominator is positive whenever the sum of weights is positive.
+    ### If it is not, the unregularized intercept is undefined, and the
+    ### regularized one is kept as is.
+    cdef int m = X.shape[0] if Xcsr is None else Xcsr.shape[0]
+    cdef real_t sum_w = <real_t>m if w.shape[0] == 0 else <real_t>w.sum()
+    cdef np.ndarray[real_t, ndim=1] x_last
+    cdef real_t denom
+    if add_bias and (lam != 0.) and (sum_w > 0.):
+        x_last = invXtX[:, n].copy()
+        denom = 1. - lam * x_last[n]
+        if denom > 0.:
+            cblas_tsyr(CblasRowMajor, CblasUpper,
+                       n_plusb, lam / denom, &x_last[0], 1,
+                       ptr_invXtX, n_plusb)
+
     cdef np.ndarray[real_t, ndim=1] coefs = np.empty(n_plusb, dtype=C_real_t)
-    cblas_tsymv(CblasRowMajor, CblasUpper, n_plusb,
-                1., ptr_invXtX, n_plusb, ptr_XtY, 1,
-                0., &coefs[0], 1)
+    if m == 1 and add_bias:
+        coefs[:-1] = 0.
+        coefs[-1] = y[0]
+        return invXtX, XtY, coefs
+    else:
+        cblas_tsymv(CblasRowMajor, CblasUpper, n_plusb,
+                    1., ptr_invXtX, n_plusb, ptr_XtY, 1,
+                    0., &coefs[0], 1)
 
     return invXtX, XtY, coefs
 

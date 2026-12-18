@@ -81,13 +81,13 @@ class LinearRegression(BaseEstimator):
             new observation comes using the Sherman-Morrison formula, thus
             never explicitly solving the linear system, nor needing to calculate
             a matrix inverse. This is likely to be faster when fitting the model
-            to small batches of observations. Be aware that with this method, it
-            will add regularization to the intercept if passing 'fit_intercept=True'.
+            to small batches of observations.
 
         Note that it is possible to change the method after the object has
-        already been fit (e.g. if you want non-regularization intercept
-        with fast online updates, you might use Cholesky first and then switch
-        to Sherman-Morrison).
+        already been fit (e.g. you might use Cholesky for a large initial
+        batch and then switch to Sherman-Morrison for fast online updates).
+
+        With either method, the intercept is not regularized.
     calc_inv : bool
         When using ``method='chol'``, whether to also produce a matrix inverse, which
         is required for using the LinUCB prediction mode. Ignored when
