@@ -354,9 +354,14 @@ def fit_model_inv(
                        ptr_invXtX, n_plusb)
 
     cdef np.ndarray[real_t, ndim=1] coefs = np.empty(n_plusb, dtype=C_real_t)
-    cblas_tsymv(CblasRowMajor, CblasUpper, n_plusb,
-                1., ptr_invXtX, n_plusb, ptr_XtY, 1,
-                0., &coefs[0], 1)
+    if m == 1 and add_bias:
+        coefs[:-1] = 0.
+        coefs[-1] = y[0]
+        return invXtX, XtY, coefs
+    else:
+        cblas_tsymv(CblasRowMajor, CblasUpper, n_plusb,
+                    1., ptr_invXtX, n_plusb, ptr_XtY, 1,
+                    0., &coefs[0], 1)
 
     return invXtX, XtY, coefs
 
