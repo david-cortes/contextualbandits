@@ -39,7 +39,7 @@ def _fit_batches(model, X, y, w, batches, use_sparse):
     start = 0
     for size in batches:
         Xb = X[start:start+size]
-        Xb = sparse.csr_matrix(Xb) if use_sparse else Xb
+        Xb = sparse.csr_array(Xb) if use_sparse else Xb
         wb = None if w is None else w[start:start+size]
         model.partial_fit(Xb, y[start:start+size], sample_weight=wb)
         start += size
@@ -54,7 +54,7 @@ def test_fit_matches_unregularized_intercept(method, use_sparse, weighted, nrows
     X, y, w = _make_data(nrows, ncols, seed=nrows + ncols)
     w = w if weighted else None
     coef_ref, inv_ref = _reference(X, y, w)
-    Xin = sparse.csr_matrix(X) if use_sparse else X
+    Xin = sparse.csr_array(X) if use_sparse else X
     model = LinearRegression(lambda_=LAMBDA, method=method, calc_inv=True,
                              use_float=False).fit(Xin, y, sample_weight=w)
     np.testing.assert_allclose(model.coef_, coef_ref, rtol=1e-8, atol=1e-10)

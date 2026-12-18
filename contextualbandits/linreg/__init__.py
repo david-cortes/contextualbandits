@@ -1,6 +1,6 @@
 import numpy as np
 import ctypes
-from scipy.sparse import issparse, isspmatrix_csr
+from scipy.sparse import issparse
 import warnings
 from sklearn.base import BaseEstimator
 from . import _wrapper_double, _wrapper_float
@@ -326,9 +326,9 @@ class LinearRegression(BaseEstimator):
                 raise ValueError("'X' must be 2-dimensional")
             X = _copy_if_subview(X)
         else:
-            if not isspmatrix_csr(X):
+            if X.format != "csr":
                 warnings.warn("Sparse matrices only supported in CSR format. Input will be converted.")
-                X = csr_matrix(X)
+                X = csr_array(X)
             Xcsr = X
             X = np.empty((0,0), dtype=self._dtype)
             if len(Xcsr.shape) != 2:

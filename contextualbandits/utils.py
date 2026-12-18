@@ -4,7 +4,7 @@ from joblib import Parallel, delayed
 import pandas as pd
 import ctypes
 from scipy.stats import norm as norm_dist
-from scipy.sparse import issparse, isspmatrix_csr, csr_matrix, vstack as sp_vstack
+from scipy.sparse import issparse, csr_array, vstack as sp_vstack
 from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 from .linreg import LinearRegression, _wrapper_double
@@ -200,7 +200,7 @@ def _check_X_input(X):
     if isinstance(X, np.matrixlib.defmatrix.matrix):
         warnings.warn("'defmatrix' will be cast to array.")
         X = np.array(X)
-    if not isinstance(X, np.ndarray) and not isspmatrix_csr(X):
+    if not isinstance(X, np.ndarray) and X.format != "csr":
         raise ValueError("'X' must be a numpy array or sparse CSR matrix.")
     if len(X.shape) == 1:
         X = X.reshape((1, -1))
@@ -244,9 +244,9 @@ def _logistic_grad_norm(X, y, pred, base_algorithm):
     err = pred - y
 
     if issparse(X):
-        if not isspmatrix_csr(X):
+        if X.format != "csr":
             warnings.warn("Sparse matrix will be cast to CSR format.")
-            X = csr_matrix(X)
+            X = csr_array(X)
         grad_norm = X.multiply(err.reshape((-1, 1)))
     else:
         grad_norm = X * err.reshape((-1, 1))

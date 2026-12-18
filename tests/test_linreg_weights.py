@@ -53,7 +53,7 @@ def _fit(method, fit_intercept, X, y, w, mode, batch=8):
 def test_weighted_matches_closed_form(method, fit_intercept, use_sparse, mode):
     X, y, w = _make_data()
     expected = _weighted_ridge(X, y, w, fit_intercept)
-    Xin = sparse.csr_matrix(X) if use_sparse else X
+    Xin = sparse.csr_array(X) if use_sparse else X
     coef = _fit(method, fit_intercept, Xin, y, w, mode)
     np.testing.assert_allclose(coef, expected, rtol=1e-8, atol=1e-10)
 
@@ -69,7 +69,7 @@ def test_integer_weights_match_repeated_rows(method, fit_intercept, use_sparse, 
     expected = LinearRegression(lambda_=LAMBDA, fit_intercept=fit_intercept,
                                 method="chol", use_float=False)\
         .fit(np.repeat(X, reps, axis=0), np.repeat(y, reps)).coef_
-    Xin = sparse.csr_matrix(X) if use_sparse else X
+    Xin = sparse.csr_array(X) if use_sparse else X
     coef = _fit(method, fit_intercept, Xin, y, w, mode)
     np.testing.assert_allclose(coef, expected, rtol=1e-8, atol=1e-10)
 
@@ -91,7 +91,7 @@ def test_weighted_sm_fewer_rows_than_columns():
 def test_sparse_sample_weight_wrong_length():
     X, y, w = _make_data()
     with pytest.raises(ValueError):
-        LinearRegression().fit(sparse.csr_matrix(X), y, sample_weight=w[:-1])
+        LinearRegression().fit(sparse.csr_array(X), y, sample_weight=w[:-1])
 
 
 def test_logistic_ucb_sparse_matches_dense():
@@ -100,7 +100,7 @@ def test_logistic_ucb_sparse_matches_dense():
     a = rng.integers(2, size=200)
     r = (X @ np.array([1.0, -1.0, 0.5, 0.0]) + rng.normal(size=200) > 0).astype(int)
     preds = []
-    for Xin in [X, sparse.csr_matrix(X)]:
+    for Xin in [X, sparse.csr_array(X)]:
         policy = LogisticUCB(nchoices=2, beta_prior=None, random_state=1)
         policy.fit(Xin, a, r)
         preds.append(policy.decision_function(Xin[:20]))
