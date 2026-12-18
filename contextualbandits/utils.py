@@ -9,6 +9,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 from .linreg import LinearRegression, _wrapper_double
 from ._cy_utils import _matrix_inv_symm, _create_node_counters
+import inspect
+
+_LOGREG_SUPPORTS_ALPHA: bool = "alpha" in inspect.signature(LogisticRegression).parameters
 
 _unexpected_err_msg = "Unexpected error. Please open an issue in GitHub describing what you were doing."
 
@@ -1120,10 +1123,16 @@ class _LogisticUCB_n_TS_single:
         self.n_presampled = n_presampled
         self.random_state = _check_random_state(random_state)
         self.is_fitted = False
-        self.model = LogisticRegression(C=1./lambda_, penalty="l2",
-                                        fit_intercept=fit_intercept,
-                                        solver='lbfgs', max_iter=15000,
-                                        warm_start=True)
+        if _LOGREG_SUPPORTS_ALPHA:
+            self.model = LogisticRegression(alpha=lambda_, l1_ratio=0,
+                                            fit_intercept=fit_intercept,
+                                            solver='lbfgs', max_iter=15000,
+                                            warm_start=True)
+        else:
+            self.model = LogisticRegression(C=1./lambda_, penalty="l2",
+                                            fit_intercept=fit_intercept,
+                                            solver='lbfgs', max_iter=15000,
+                                            warm_start=True)
         self.Sigma = np.empty((0,0), dtype=np.float64)
         self.EigMultiplier = np.empty((0,0), dtype=np.float64)
 
