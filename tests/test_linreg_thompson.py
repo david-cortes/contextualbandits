@@ -6,6 +6,7 @@
 # prediction for a row x is v_sq * x' inv(A) x, which shrinks as more data is seen.
 import numpy as np
 import pytest
+from scipy import sparse
 
 from contextualbandits.linreg import LinearRegression
 from contextualbandits.online import LinTS
@@ -85,6 +86,44 @@ def test_predict_thompson_variance_after_partial_fit(method, precompute_ts):
                                    random_state=np.random.default_rng(789))
     ratio = np.var(draws) / _expected_variance(X, x, 1.0)
     assert 0.9 <= ratio <= 1.1
+
+
+@pytest.mark.parametrize("method", ["chol", "sm"])
+@pytest.mark.parametrize("precompute_ts", [False, True])
+@pytest.mark.parametrize("fit_intercept", [False, True])
+@pytest.mark.parametrize("rows", [slice(1, 2), slice(1, 8, 2)])
+def test_predict_thompson_sparse_matches_dense(method, precompute_ts, fit_intercept, rows):
+    X, y = _make_data()
+    model = LinearRegression(method=method, precompute_ts=precompute_ts,
+                             fit_intercept=fit_intercept, use_float=False).fit(X, y)
+    expected = model.predict_thompson(X[rows], sample_unique=True,
+                                      random_state=np.random.default_rng(456))
+    actual = model.predict_thompson(sparse.csr_matrix(X)[rows], sample_unique=True,
+                                    random_state=np.random.default_rng(456))
+
+    assert isinstance(actual, np.ndarray)
+    assert actual.shape == (X[rows].shape[0],)
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("api", ["decision_function", "predict"])
+@pytest.mark.parametrize("fit_intercept", [False, True])
+@pytest.mark.parametrize("rows", [slice(1, 2), slice(1, 8, 2)])
+def test_lints_sparse_matches_dense(api, fit_intercept, rows):
+    X, y = _make_data()
+    actions = np.arange(X.shape[0]) % 2
+    rewards = (y > 0).astype(int)
+    outputs = []
+    for query in (X[rows], sparse.csr_matrix(X)[rows]):
+        policy = LinTS(nchoices=2, fit_intercept=fit_intercept, random_state=456)
+        policy.fit(X, actions, rewards)
+        outputs.append(getattr(policy, api)(query))
+
+    expected, actual = outputs
+    shape = (X[rows].shape[0], 2) if api == "decision_function" else (X[rows].shape[0],)
+    assert isinstance(actual, np.ndarray)
+    assert actual.shape == shape
+    np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
 
 
 def test_lints_beats_random():
