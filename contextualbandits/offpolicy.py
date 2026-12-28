@@ -76,12 +76,9 @@ class DoublyRobustEstimator:
         Base algorithm to be used for cost-sensitive classification.
     reward_estimator : obj or array (n_samples, n_choices)
         One of the following:
-            * An array with the first column corresponding to the reward estimates for the action chosen
-              by the new policy, and the second column corresponding to the reward estimates for the
-              action chosen in the data (see Note for details).
+            * An array of estimated rewards with one column per arm, in arm order.
             * An already-fit object of class 'contextualbandits.online.SeparateClassifiers', which will
-              be used to make predictions on the actions chosen and the actions that the new
-              policy would choose.
+              be used to estimate rewards for every arm.
             * A classifier with a 'predict_proba' method, which will be fit to the same test data
               passed here in order to obtain reward estimates (see Note 2 for details).
     nchoices : int
@@ -186,32 +183,35 @@ class DoublyRobustEstimator:
             raise ValueError("This functionality requires package 'costsensitive'.\nCan be installed with 'pip install costsensitive'.")
         p = _check_1d_inp(p)
         assert p.shape[0] == X.shape[0]
-        l = -r
-        
+
         if type(self.reward_estimator) == np.ndarray:
-            C = self.reward_estimator
+            estimates = self.reward_estimator
         elif hasattr(self.reward_estimator, "predict_proba_separate"):
-            C = -self.reward_estimator.predict_proba_separate(X)
+            estimates = self.reward_estimator.predict_proba_separate(X)
         elif hasattr(self.reward_estimator, "predict_proba"):
             reward_estimator = \
                 SeparateClassifiers(self.reward_estimator, self.nchoices,
                     beta_prior = self.beta_prior, smoothing = self.smoothing,
                     random_state = self.random_state, njobs = self.njobs)
             reward_estimator.fit(X, a, r)
-            C = -reward_estimator.predict_proba_separate(X)
+            estimates = reward_estimator.predict_proba_separate(X)
         else:
             raise ValueError("Error: couldn't obtain reward estimates. Are you passing the right input to 'reward_estimator'?")
         
+        # Impute and correct rewards on a private copy, before converting them to costs.
+        rhat = np.array(estimates, dtype=np.float64, copy=True)
         if self.handle_invalid:
-            C[C >= 1] = self.random_state.beta(3, 1, size = C.shape)[C >= 1]
-            C[C <= 0] = self.random_state.beta(1, 3, size = C.shape)[C <= 0]
+            rhat[rhat >= 1] = self.random_state.beta(3, 1, size = rhat.shape)[rhat >= 1]
+            rhat[rhat <= 0] = self.random_state.beta(1, 3, size = rhat.shape)[rhat <= 0]
         
         if self.c is not None:
             p = self.c * p
         if self.pmin is not None:
             p = np.clip(p, a_min = self.pmin, a_max = None)
         
-        C[np.arange(C.shape[0]), a] += (l - C[np.arange(C.shape[0]), a]) / p.reshape(-1)
+        rows = np.arange(rhat.shape[0])
+        rhat[rows, a] += (r - rhat[rows, a]) / p.reshape(-1)
+        C = np.negative(rhat, out=rhat)
         if self.method == 'rovr':
             self.oracle = RegressionOneVsRest(self.base_algorithm,
                                               njobs = self.njobs,
