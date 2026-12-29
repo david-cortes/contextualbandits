@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from contextualbandits.evaluation import evaluateDoublyRobust
+from contextualbandits.evaluation import evaluateDoublyRobust, evaluateFullyLabeled
 
 
 @pytest.fixture
@@ -38,3 +38,27 @@ def test_doubly_robust_preserves_inputs(data, handle_invalid, readonly):
     evaluateDoublyRobust(*data, handle_invalid=handle_invalid)
     for array, original in zip(data, originals):
         np.testing.assert_array_equal(array, original)
+
+
+@pytest.mark.parametrize("online", [False, True])
+@pytest.mark.parametrize("n, expected", [(3, [1.]), (4, [0.5]), (5, [0.5, 2 / 3])])
+def test_fully_labeled_final_batch(online, n, expected):
+    class Policy:
+        def predict(self, X):
+            return np.zeros(len(X), dtype=int)
+
+        def fit(self, X, a, r):
+            self.last_fit = X, a, r
+
+        partial_fit = fit
+
+    policy = Policy()
+    X = np.arange(n).reshape(-1, 1)
+    y = np.eye(2)[np.arange(n) % 2]
+    rewards = evaluateFullyLabeled(policy, X, y, online=online, shuffle=False, update_freq=2)
+
+    np.testing.assert_allclose(rewards, expected)
+    features, actions, observed = policy.last_fit
+    start = ((n - 1) // 2) * 2 if online else 0
+    np.testing.assert_array_equal(features, X[start:])
+    np.testing.assert_array_equal(observed, y[np.arange(start, n), actions])
