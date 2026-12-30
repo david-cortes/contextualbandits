@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
-from sklearn.linear_model import LinearRegression
+from sklearn.linear_model import LinearRegression, LogisticRegression
 
-from contextualbandits.offpolicy import DoublyRobustEstimator
+from contextualbandits.offpolicy import DoublyRobustEstimator, OffsetTree
 
 
 class FixedRewards:
@@ -55,3 +55,16 @@ def test_doubly_robust_imputes_before_correction(as_model):
     assert -2 < costs[0, 0] < -1
     assert -1 < costs[0, 1] < 0
     assert costs[0, 2] == pytest.approx(-0.4)
+
+
+def test_offset_tree_learns_best_arm():
+    pytest.importorskip("costsensitive")
+    # Each arm is only rewarded in its own context, and every pair is logged.
+    nchoices = 4
+    contexts, a = np.divmod(np.arange(nchoices ** 2).repeat(5), nchoices)
+    X = np.eye(nchoices)[contexts]
+    r = (contexts == a).astype(int)
+    p = np.full(a.shape[0], 1 / nchoices)
+    estimator = OffsetTree(LogisticRegression(), nchoices=nchoices, njobs=1)
+    estimator.fit(X, a, r, p)
+    np.testing.assert_array_equal(estimator.predict(np.eye(nchoices)), np.arange(nchoices))

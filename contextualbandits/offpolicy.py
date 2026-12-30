@@ -349,14 +349,14 @@ class OffsetTree:
         self.is_fitted = True
 
     def _fit(self, classif, X, a, r, p, rs):
-        obs_take = np.in1d(a, self.tree.node_comparisons[classif][0])
+        obs_take = np.isin(a, self.tree.node_comparisons[classif][0])
         X_node = X[obs_take, :]
         a_node = a[obs_take]
         r_node = r[obs_take]
         p_node = p[obs_take]
         
         r_more_onehalf = r_node >= .5
-        y = (  np.in1d(a_node, self.tree.node_comparisons[classif][2])  ).astype('uint8')
+        y = (  np.isin(a_node, self.tree.node_comparisons[classif][2])  ).astype('uint8')
         
         y_node = y.copy()
         y_node[r_more_onehalf] = 1. - y[r_more_onehalf]
