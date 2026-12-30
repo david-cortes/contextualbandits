@@ -57,13 +57,20 @@ def test_input_types_match_numpy(model, input_type):
     np.testing.assert_allclose(res.predict(convert(X)), expected.predict(X))
     if model != "elasticnet":
         np.testing.assert_allclose(res.predict_ucb(convert(X)), expected.predict_ucb(X))
-        for sample_unique in [False, True]:
-            np.testing.assert_allclose(
-                res.predict_thompson(convert(X), sample_unique=sample_unique,
-                                     random_state=np.random.default_rng(1)),
-                expected.predict_thompson(X, sample_unique=sample_unique,
-                                          random_state=np.random.default_rng(1))
-            )
+
+
+@pytest.mark.filterwarnings("ignore:Sparse matrices only supported in CSR")
+@pytest.mark.parametrize("method", ["chol", "sm"])
+@pytest.mark.parametrize("sample_unique", [False, True])
+@pytest.mark.parametrize("input_type", INPUTS)
+def test_thompson_matches_numpy(method, sample_unique, input_type):
+    X, y, _ = _make_data()
+    model = LinearRegression(method=method, precompute_ts=True, use_float=False).fit(X, y)
+    expected = model.predict_thompson(X, sample_unique=sample_unique,
+                                      random_state=np.random.default_rng(1))
+    res = model.predict_thompson(INPUTS[input_type](X), sample_unique=sample_unique,
+                                 random_state=np.random.default_rng(1))
+    np.testing.assert_allclose(res, expected)
 
 
 @pytest.mark.parametrize("model", MODELS)
