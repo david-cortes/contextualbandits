@@ -93,24 +93,6 @@ Package documentation is available in readthedocs:
 
 Documentation is also internally available through docstrings (e.g. you can try `help(contextualbandits.online.BootstrappedUCB)`, `help(contextualbandits.online.BootstrappedUCB.fit)`, etc.).
 
-## Recent additions
-
-* Added `output_all_scores` parameter to `predict()` method of some online policies, which returns the full score matrix that was used for the choices of arms made during the same `.predict()` call.
-* Can now pass per-arm smoothing and beta_prior hyperparameters.
-* Can now work with sparse matrices in CSR format.
-* Added functionality for ranking top-N arms instead of always picking the single best one.
-* Added tree-based partitioned UCB and TS.
-* Added new online method `ParametricTS`.
-* Added option for `ExploreFirst` to make choices using active learning.
-* Updated the online example notebook for better results with both full-refit and streaming-mode versions after the latest additions.
-* Added a `random_state` parameter to the methods for getting reproducible results.
-* Added option to use base classifier's `warm_start` if available (for faster model fitting).
-* Added functionality for `refit_buffer` in the batch/streaming train mode (see docs for details).
-* Added a linear regression class which keeps the matrices used for the closed-form solution, so that it can be fit incrementally while giving the same solution as if fitted to all data at once.
-* LinTS and LogisticTS are faster to maker predictions due to pre-computing some of the necessary steps after fitting.
-* LinUCB speed has been improved by taking more efficient matrix operation routes and using Cython code.
-
-
 ## Implemented algorithms
 
 Methods in this package include:
