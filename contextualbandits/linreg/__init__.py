@@ -1,6 +1,6 @@
 import numpy as np
 import ctypes
-from scipy.sparse import issparse
+from scipy.sparse import issparse, csr_array
 import warnings
 from sklearn.base import BaseEstimator
 from . import _wrapper_double, _wrapper_float
@@ -314,12 +314,12 @@ class LinearRegression(BaseEstimator):
                                     self.rng_presample)
 
     def _process_X_y_w(self, X, y, sample_weight, only_X=False):
+        if X.__class__.__name__ == "DataFrame":
+            X = X.to_numpy()
         if X.dtype != self._dtype:
             X = X.astype(self._dtype)
         if not issparse(X):
             Xcsr = None
-            if X.__class__.__name__ == "DataFrame":
-                X = X.to_numpy()
             if (not isinstance(X, np.ndarray)) or (not _is_row_major(X)):
                 X = np.ascontiguousarray(X)
             if len(X.shape) != 2:
@@ -378,7 +378,7 @@ class LinearRegression(BaseEstimator):
 
         Parameters
         ----------
-        X : array(m,n) or CSR matrix(m, n)
+        X : array(m,n), DataFrame(m,n), or CSR matrix(m, n)
             The covariates.
         y : array-like(m)
             The target variable.
@@ -440,7 +440,7 @@ class LinearRegression(BaseEstimator):
 
         Parameters
         ----------
-        X : array(m,n) or CSR matrix(m, n)
+        X : array(m,n), DataFrame(m,n), or CSR matrix(m, n)
             The covariates.
         y : array-like(m)
             The target variable.
@@ -907,7 +907,7 @@ class ElasticNet(BaseEstimator):
 
         Parameters
         ----------
-        X : array(m,n) or CSR matrix(m, n)
+        X : array(m,n), DataFrame(m,n), or CSR matrix(m, n)
             The covariates.
         y : array-like(m)
             The target variable.
@@ -921,8 +921,7 @@ class ElasticNet(BaseEstimator):
         """
         self._validate_inputs()
         X, Xcsr, y, w = LinearRegression._process_X_y_w(self, X, y, sample_weight)
-        self._m = X.shape[0]
-        self._n = X.shape[1]
+        self._m, self._n = X.shape if Xcsr is None else Xcsr.shape
         if min(self._m, self._n) == 0:
             raise ValueError("Cannot fit model to empty inputs.")
         l1, l2 = self._calc_l1_l2(self._m)
@@ -976,7 +975,7 @@ class ElasticNet(BaseEstimator):
 
         Parameters
         ----------
-        X : array(m,n) or CSR matrix(m, n)
+        X : array(m,n), DataFrame(m,n), or CSR matrix(m, n)
             The covariates.
         y : array-like(m)
             The target variable.
