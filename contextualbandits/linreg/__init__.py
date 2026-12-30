@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import ctypes
 from scipy.sparse import issparse, csr_array
 import warnings
@@ -35,6 +36,22 @@ def _copy_if_subview_1d(arr):
         if (arr.strides[0] != arr.dtype.itemsize) or (not arr.flags.aligned):
             arr = np.ascontiguousarray(arr)
     return arr
+
+def _convert_data_frame(X):
+    ### Pandas only exposes attribute 'sparse' if all the columns are sparse.
+    ### Columns with a fill value other than zero cannot be converted to SciPy.
+    if (
+        hasattr(X, "sparse") and hasattr(X, "dtypes")
+        and X.shape[1] and all(dtype.fill_value == 0 for dtype in X.dtypes)
+    ):
+        ### Mixed column types (e.g. bool and float) would otherwise give a
+        ### matrix of 'object' type, which SciPy does not support.
+        X = X.astype(pd.SparseDtype(np.float64, 0.))
+        return csr_array(X.sparse.to_coo())
+    elif hasattr(X, "to_numpy"):
+        return X.to_numpy()
+    else:
+        return X
 
 class LinearRegression(BaseEstimator):
     """
@@ -314,8 +331,7 @@ class LinearRegression(BaseEstimator):
                                     self.rng_presample)
 
     def _process_X_y_w(self, X, y, sample_weight, only_X=False):
-        if X.__class__.__name__ == "DataFrame":
-            X = X.to_numpy()
+        X = _convert_data_frame(X)
         if X.dtype != self._dtype:
             X = X.astype(self._dtype)
         if not issparse(X):
@@ -503,7 +519,7 @@ class LinearRegression(BaseEstimator):
 
         Parameters
         ----------
-        X : array(m,n) or CSR matrix(m, n)
+        X : array(m,n), DataFrame(m,n), or CSR matrix(m, n)
             The covariates.
 
         Returns
@@ -513,6 +529,7 @@ class LinearRegression(BaseEstimator):
         """
         assert self.is_fitted_
 
+        X = _convert_data_frame(X)
         pred = X.dot(self.coef_[:self._n])
         if self.fit_intercept:
             pred[:] += self.coef_[self._n]
@@ -538,7 +555,7 @@ class LinearRegression(BaseEstimator):
 
         Parameters
         ----------
-        X : array(m,n) or CSR matrix(m, n)
+        X : array(m,n), DataFrame(m,n), or CSR matrix(m, n)
             The covariates.
         alpha : float > 0 or array(m, ) > 0
             The multiplier for the width of the bound. Can also pass an array
@@ -566,6 +583,7 @@ class LinearRegression(BaseEstimator):
         .. [1] Chu, Wei, et al. "Contextual bandits with linear payoff functions."
                Proceedings of the Fourteenth International Conference on Artificial Intelligence and Statistics. 2011.
         """
+        X = _convert_data_frame(X)
         if not isinstance(alpha, np.ndarray):
             assert alpha > 0.
             if isinstance(alpha, int):
@@ -578,7 +596,11 @@ class LinearRegression(BaseEstimator):
             raise ValueError("Not available when using 'method=\"chol\"' and 'calc_inv=False'.")
 
         if not self.is_fitted_:
-            pred = alpha * np.sqrt(np.einsum("ij,ij->i", X, X) / self.lambda_)
+            if not issparse(X):
+                x_sq = np.einsum("ij,ij->i", X, X)
+            else:
+                x_sq = np.asarray(X.multiply(X).sum(axis=1)).reshape(-1)
+            pred = alpha * np.sqrt(x_sq / self.lambda_)
             if add_unfit_noise:
                 if random_state is None:
                     noise = np.random.uniform(low=0., high=1e-12, size=X.shape[0])
@@ -607,7 +629,7 @@ class LinearRegression(BaseEstimator):
 
         Parameters
         ----------
-        X : array(m,n) or CSR matrix(m, n)
+        X : array(m,n), DataFrame(m,n), or CSR matrix(m, n)
             The covariates.
         v_sq : float > 0
             The multiplier for the covariance matrix. Larger values lead to
@@ -639,6 +661,7 @@ class LinearRegression(BaseEstimator):
                International Conference on Machine Learning. 2013.
         """
         assert self.is_fitted_
+        X = _convert_data_frame(X)
         if X.shape[1] != (self.coef_.shape[0]-int(self.fit_intercept)):
             raise ValueError("'X' has wrong number of columns.")
         assert v_sq > 0.
@@ -1048,7 +1071,7 @@ class ElasticNet(BaseEstimator):
 
         Parameters
         ----------
-        X : array(m,n) or CSR matrix(m, n)
+        X : array(m,n), DataFrame(m,n), or CSR matrix(m, n)
             The covariates.
 
         Returns
