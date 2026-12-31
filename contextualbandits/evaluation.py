@@ -292,9 +292,11 @@ def evaluateFullyLabeled(policy, X, y_onehot, online=False, shuffle=True,
     
     Returns
     -------
-    mean_rew : array
-        Cumulative mean reward after each prediction batch, including any
-        final partial batch. The initial random batch is excluded.
+    mean_rew : array (n_batches,)
+        Cumulative mean reward after each prediction batch, where
+        ``n_batches = ceil(n_samples / update_freq) - 1``. The first batch
+        uses random actions to fit the policy and does not contribute to
+        the mean. A final partial batch counts as one prediction batch.
     """
     if type(X).__name__=='DataFrame':
         X=X.to_numpy()

@@ -48,6 +48,8 @@ def test_fully_labeled_final_batch(online, n, expected):
             return np.zeros(len(X), dtype=int)
 
         def fit(self, X, a, r):
+            if not hasattr(self, "seed"):
+                self.seed = a.copy(), r.copy()
             self.last_fit = X, a, r
 
         partial_fit = fit
@@ -57,6 +59,10 @@ def test_fully_labeled_final_batch(online, n, expected):
     y = np.eye(2)[np.arange(n) % 2]
     rewards = evaluateFullyLabeled(policy, X, y, online=online, shuffle=False, update_freq=2)
 
+    # The first fit uses random actions. Only subsequent predictions enter the curve.
+    seed_actions, seed_rewards = policy.seed
+    np.testing.assert_array_equal(seed_rewards, y[np.arange(2), seed_actions])
+    assert rewards.shape == (len(expected),)
     np.testing.assert_allclose(rewards, expected)
     features, actions, observed = policy.last_fit
     start = ((n - 1) // 2) * 2 if online else 0
