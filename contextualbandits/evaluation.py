@@ -261,7 +261,7 @@ def evaluateDoublyRobust(pred, X, a, r, p, reward_estimator, nchoices=None,
     return np.mean(out)
 
 def evaluateFullyLabeled(policy, X, y_onehot, online=False, shuffle=True,
-                         update_freq=50, random_state=1):
+                         update_freq=50, random_state=1, include_initial_batch=True):
     """
     Evaluates a policy on fully-labeled data
     
@@ -289,11 +289,17 @@ def evaluateFullyLabeled(policy, X, y_onehot, online=False, shuffle=True,
         object (from NumPy), which will be used directly.
         This is used when shuffling and when selecting actions at random for
         the first batch.
+    include_initial_batch : bool
+        Whether to include the rewards of the initial random actions in
+        the cumulative mean. The policy is fit on this batch either way.
     
     Returns
     -------
-    mean_rew : array (n_samples,)
-        Mean reward obtained at each batch.
+    mean_rew : array (n_batches,)
+        Cumulative mean reward after each included batch, including any
+        final partial batch. By default, ``n_batches = ceil(n_samples / update_freq)``.
+        With ``include_initial_batch=False``, the curve has one fewer entry
+        and starts with the first batch of policy predictions.
     """
     if type(X).__name__=='DataFrame':
         X=X.to_numpy()
@@ -304,6 +310,7 @@ def evaluateFullyLabeled(policy, X, y_onehot, online=False, shuffle=True,
     assert isinstance(y_onehot, np.ndarray)
     assert isinstance(online, bool)
     assert isinstance(shuffle, bool)
+    assert isinstance(include_initial_batch, bool)
     assert isinstance(update_freq, int)
     assert X.shape[0]>update_freq
     assert X.shape[0]==y_onehot.shape[0]
@@ -323,8 +330,14 @@ def evaluateFullyLabeled(policy, X, y_onehot, online=False, shuffle=True,
     
     ## initial seed
     batch_features = X[:update_freq,:]
-    batch_actions = rs.integers(y_onehot.shape[1], size=update_freq)
+    batch_actions = rs.integers(n_choices, size=update_freq)
     batch_rewards = y_onehot[np.arange(update_freq), batch_actions]
+    total_reward = 0
+    n_scored = 0
+    if include_initial_batch:
+        total_reward = batch_rewards.sum()
+        n_scored = update_freq
+        rewards_per_turn.append(total_reward / n_scored)
     
     if online:
         policy.partial_fit(batch_features, batch_actions, batch_rewards)
@@ -334,31 +347,23 @@ def evaluateFullyLabeled(policy, X, y_onehot, online=False, shuffle=True,
     history_actions = np.append(history_actions, batch_actions)
         
     ## running the loop
-    for i in range(1, int(np.floor(X.shape[0]/update_freq))):
-        st=(i)*update_freq
-        end=(i+1)*update_freq
-        end=np.min([end, X.shape[0]])
-        
+    for st in range(update_freq, X.shape[0], update_freq):
+        end = min(st + update_freq, X.shape[0])
         batch_features = X[st:end,:]
         batch_actions = policy.predict(batch_features)
         batch_rewards = y_onehot[np.arange(st, end), batch_actions]
         
-        rewards_per_turn.append(batch_rewards.sum())
+        total_reward += batch_rewards.sum()
+        n_scored += end - st
+        rewards_per_turn.append(total_reward / n_scored)
         
         if online:
             policy.partial_fit(batch_features, batch_actions, batch_rewards)
         else:
             history_actions = np.append(history_actions, batch_actions)
             policy.fit(X[:end,:], history_actions, y_onehot[np.arange(end), history_actions])
-            
-    ## outputting results
-    def get_mean_reward(reward_lst, batch_size):
-        mean_rew=list()
-        for r in range(len(reward_lst)):
-            mean_rew.append(sum(reward_lst[:r+1])/((r+1)*batch_size))
-        return mean_rew
-    
-    return np.array(get_mean_reward(rewards_per_turn, update_freq))
+
+    return np.array(rewards_per_turn)
 
 def evaluateNCIS(est, r, p, cmin=1e-8, cmax=1e3):
     """
