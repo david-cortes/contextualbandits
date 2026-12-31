@@ -680,6 +680,9 @@ class LinearRegression(BaseEstimator):
                 ts_multiplier = cy_funs.get_mvnorm_multiplier(self._invXtX, v_sq,
                                                               False, False)[0]
             else:
+                ### Only the upper triangle is set when fitting the model, but
+                ### the determinant is calculated from the whole matrix.
+                cy_funs.fill_lower_triangle(self._XtX)
                 tol = 1e-15
                 if np.linalg.det(self._XtX) >= tol:
                     prec = self._XtX

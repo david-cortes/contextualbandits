@@ -88,6 +88,22 @@ def test_predict_thompson_variance_after_partial_fit(method, precompute_ts):
     assert 0.9 <= ratio <= 1.1
 
 
+@pytest.mark.parametrize("use_float", [False, True])
+@pytest.mark.parametrize("lower_value", [0.0, 1e6, -1e6, np.nan])
+def test_predict_thompson_ignores_lower_triangle(use_float, lower_value):
+    ### Only the upper triangle of 'XtX' is set when fitting with method="chol",
+    ### the rest of the memory can hold any value.
+    X, y = _make_data()
+    draws = []
+    for precompute_ts in [False, True]:
+        model = LinearRegression(method="chol", precompute_ts=precompute_ts,
+                                 use_float=use_float).fit(X, y)
+        model._XtX[1, 0] = lower_value
+        draws.append(model.predict_thompson(X, sample_unique=True,
+                                            random_state=np.random.default_rng(456)))
+    np.testing.assert_allclose(draws[0], draws[1], rtol=1e-4 if use_float else 1e-10)
+
+
 @pytest.mark.parametrize("method", ["chol", "sm"])
 @pytest.mark.parametrize("precompute_ts", [False, True])
 @pytest.mark.parametrize("fit_intercept", [False, True])
