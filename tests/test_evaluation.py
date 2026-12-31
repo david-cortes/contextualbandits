@@ -41,8 +41,9 @@ def test_doubly_robust_preserves_inputs(data, handle_invalid, readonly):
 
 
 @pytest.mark.parametrize("online", [False, True])
-@pytest.mark.parametrize("n, expected", [(3, [1.]), (4, [0.5]), (5, [0.5, 2 / 3])])
-def test_fully_labeled_final_batch(online, n, expected):
+@pytest.mark.parametrize("n", [3, 4, 5])
+@pytest.mark.parametrize("include_initial", [True, False])
+def test_fully_labeled_final_batch(online, n, include_initial):
     class Policy:
         def predict(self, X):
             return np.zeros(len(X), dtype=int)
@@ -57,11 +58,17 @@ def test_fully_labeled_final_batch(online, n, expected):
     policy = Policy()
     X = np.arange(n).reshape(-1, 1)
     y = np.eye(2)[np.arange(n) % 2]
-    rewards = evaluateFullyLabeled(policy, X, y, online=online, shuffle=False, update_freq=2)
+    kwargs = {} if include_initial else {"include_initial_batch": False}
+    rewards = evaluateFullyLabeled(policy, X, y, online=online, shuffle=False,
+                                   update_freq=2, **kwargs)
 
-    # The first fit uses random actions. Only subsequent predictions enter the curve.
+    # Only the first batch uses random actions. Later predictions always select arm 0.
     seed_actions, seed_rewards = policy.seed
     np.testing.assert_array_equal(seed_rewards, y[np.arange(2), seed_actions])
+    observed_rewards = y[:, 0].copy()
+    observed_rewards[:2] = seed_rewards
+    first = 0 if include_initial else 2
+    expected = [observed_rewards[first:min(i + 2, n)].mean() for i in range(first, n, 2)]
     assert rewards.shape == (len(expected),)
     np.testing.assert_allclose(rewards, expected)
     features, actions, observed = policy.last_fit
